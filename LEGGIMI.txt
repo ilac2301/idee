@@ -1,0 +1,37 @@
+IDEE 1.0 - metterla sul tuo iPhone (una volta sola, circa 10 minuti)
+
+PRIMA: estrai lo zip.
+- Windows: tasto destro > Estrai tutto.
+- iPhone: salvalo nell'app File e toccalo, si crea una cartella.
+
+1. Crea un account gratuito su github.com (da iPhone usa Safari).
+2. "New repository": nome "idee", Public, poi "Create repository".
+3. Tocca "uploading an existing file", scegli TUTTI i file della cartella, poi "Commit changes".
+4. Settings > Pages > Source "Deploy from a branch", Branch "main", cartella "/ (root)", Save.
+   (Se da iPhone non trovi le voci, chiedi a Safari il sito desktop.)
+5. Aspetta un paio di minuti. L'indirizzo e: https://TUONOME.github.io/idee/
+6. Aprilo sull'iPhone in SAFARI > Condividi > "Aggiungi alla schermata Home".
+7. Usa Idee SOLO dall'icona (Safari e icona hanno archivi separati).
+8. La prima volta che registri una nota vocale, consenti il microfono.
+
+COSA E PUBBLICO E COSA NO
+- Su GitHub e pubblico solo il codice dell'app.
+- Note, foto e audio restano sul telefono: l'app non li invia da nessuna parte.
+- Quello che hai creato nella pagina di prova NON passa nell'app installata.
+
+BACKUP (importante)
+- Se elimini l'icona o cancelli i dati dei siti, perdi tutto.
+- Ogni tanto: Backup > Esporta tutto > Salva su File (o mandalo al PC).
+
+GESTI
+- Un dito sullo sfondo: sposti la tela. Due dita: zoom.
+- Doppio tocco sullo sfondo: nuova nota. Doppio tocco su un nodo: modifica o apri la foto.
+- Collegare: ogni nodo ha ingresso (sinistra) e uscita (destra). Trascina da un pallino a un altro nodo, oppure seleziona > Collega > tocca l'altro.
+- Testo: etichetta libera sulla tela. Note ed etichette hanno 3 grandezze (doppio tocco per cambiarle).
+- Freccia: tocca Freccia e trascina. Vicino al bordo di un elemento si aggancia e lo segue; si stacca solo se prima la selezioni. Selezionata: pallino arancione per curvarla, punte per spostare o agganciare.
+- Ritaglio foto: seleziona la foto e trascina le maniglie bianche sui lati. Non rovina l'originale (Modifica > Annulla ritaglio).
+- Trascinare dal pallino nel vuoto: scegli Nota, Immagine o Link, gia collegato.
+- Tocca un filo per eliminarlo. Angolino in basso a destra: ridimensiona (le note anche in altezza).
+
+AGGIORNAMENTI
+- Ricarica i file nuovi nello stesso repository, poi chiudi e riapri l'app: i tuoi dati restano.

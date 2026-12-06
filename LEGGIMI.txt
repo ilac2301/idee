@@ -1,4 +1,4 @@
-IDEE 1.0 - metterla sul tuo iPhone (una volta sola, circa 10 minuti)
+IDEE 1.1 - metterla sul tuo iPhone (una volta sola, circa 10 minuti)
 
 PRIMA: estrai lo zip.
 - Windows: tasto destro > Estrai tutto.
@@ -24,6 +24,8 @@ BACKUP (importante)
 - Ogni tanto: Backup > Esporta tutto > Salva su File (o mandalo al PC).
 
 GESTI
+- Frecce tonde in basso a sinistra: indietro e avanti di un'azione (finche l'app resta aperta).
+- Home: tieni premuta una bacheca per Rinomina, Archivia, Elimina. Le archiviate sono in "Archivio".
 - Un dito sullo sfondo: sposti la tela. Due dita: zoom.
 - Doppio tocco sullo sfondo: nuova nota. Doppio tocco su un nodo: modifica o apri la foto.
 - Collegare: ogni nodo ha ingresso (sinistra) e uscita (destra). Trascina da un pallino a un altro nodo, oppure seleziona > Collega > tocca l'altro.

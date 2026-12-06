@@ -110,6 +110,13 @@ header button{padding:8px 12px}
 #arrows circle{fill:var(--bg);stroke:var(--ink);stroke-width:2}
 #arrows circle.touch{fill:transparent;stroke:none}
 #hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:6px 14px;font-size:13px;white-space:nowrap;pointer-events:none}
+#history{position:absolute;left:12px;bottom:12px;display:flex;gap:8px;z-index:4}
+#history button{width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;box-shadow:0 4px 12px #0007}
+#history button:disabled{opacity:.35}
+#history svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.card{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.card img{pointer-events:none}
+#list .note-empty{grid-column:1/-1;color:var(--mute);text-align:center;padding:40px 20px}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mute);padding:40px;pointer-events:none}
 #mood{flex:1;overflow:auto;padding:8px}
 #mood .grid{column-gap:8px}
@@ -139,7 +146,7 @@ header button{padding:8px 12px}
 <body>
 
 <section class="view" id="home">
-  <header><h1>Idee</h1><button id="btn-backup">Backup</button></header>
+  <header><button id="btn-home" aria-label="Indietro" hidden>‹</button><h1 id="home-title">Idee</h1><button id="btn-archive">Archivio</button><button id="btn-backup">Backup</button></header>
   <div id="note-preview" hidden>Versione di prova: non metterci idee che vuoi tenere.</div>
   <div id="list"></div>
   <nav class="bar" data-where="inbox">
@@ -162,6 +169,10 @@ header button{padding:8px 12px}
     <div id="world"><svg id="wires"></svg><div id="nodes"></div><svg id="arrows"></svg></div>
     <div id="empty">Bacheca vuota.<br>Aggiungi qualcosa dalla barra qui sotto.</div>
     <div id="hint" hidden></div>
+    <div id="history">
+      <button id="btn-undo" aria-label="Indietro di un'azione" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button id="btn-redo" aria-label="Avanti di un'azione" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    </div>
   </div>
   <div id="mood" hidden></div>
   <nav class="bar" id="bar-add" data-where="board">
@@ -237,6 +248,7 @@ let saveTimer = 0;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250); }
 function flush() {
   clearTimeout(saveTimer);
+  commit();
   if (!db) return;
   try {
     const t = db.transaction('kv', 'readwrite');
@@ -281,6 +293,60 @@ function fillMedia(root) {
   });
 }
 
+/* ---------- indietro / avanti ---------- */
+/* di ogni azione si tiene solo ciò che è cambiato, una pila per bacheca (finché l'app resta aperta) */
+const KEYS = ['nodes', 'links', 'arrows'];
+const past = {}, future = {};
+let shadow = null;
+function signature(key, item) {
+  if (key !== 'arrows') return JSON.stringify(item);
+  const a = { ...item };
+  for (const e of [1, 2]) if (a['s' + e]) { delete a['x' + e]; delete a['y' + e]; } /* le punte agganciate seguono da sole */
+  return JSON.stringify(a);
+}
+function photograph() {
+  const out = {};
+  for (const k of KEYS) out[k] = new Map(S[k].map((it, i) => [it.id, { i, sig: signature(k, it), json: JSON.stringify(it) }]));
+  return out;
+}
+function commit() {
+  /* mentre scrivi in un pannello non si registra: conta il risultato finale */
+  if (!shadow || !$('#overlay').hidden) return;
+  const now = photograph(), changes = [];
+  for (const k of KEYS) for (const id of new Set([...shadow[k].keys(), ...now[k].keys()])) {
+    const a = shadow[k].get(id), b = now[k].get(id);
+    if (a?.sig !== b?.sig) changes.push({ k, id, before: a?.json, after: b?.json, i: (a || b).i });
+  }
+  shadow = now;
+  if (!changes.length || !current) return;
+  (past[current] ||= []).push(changes);
+  if (past[current].length > 80) past[current].shift();
+  future[current] = [];
+  paintHistory();
+}
+function paintHistory() {
+  $('#btn-undo').disabled = !past[current]?.length;
+  $('#btn-redo').disabled = !future[current]?.length;
+}
+function travel(from, to, side) {
+  flush();
+  const changes = from[current]?.pop();
+  if (!changes) return;
+  for (const c of [...changes].sort((a, b) => a.i - b.i)) {
+    const list = S[c.k], at = list.findIndex(x => x.id === c.id), json = c[side];
+    if (!json) { if (at >= 0) list.splice(at, 1); }
+    else if (at >= 0) list[at] = JSON.parse(json);
+    else list.splice(Math.min(c.i, list.length), 0, JSON.parse(json));
+  }
+  (to[current] ||= []).push(changes);
+  shadow = photograph();
+  sel = selArrow = selLink = linking = pending = null; drawing = false;
+  $('#toast').hidden = true;
+  save(); renderBoard(); paintHistory();
+}
+$('#btn-undo').onclick = () => travel(past, future, 'before');
+$('#btn-redo').onclick = () => travel(future, past, 'after');
+
 /* ---------- interfaccia comune ---------- */
 let toastTimer = 0;
 function toast(msg, undo) {
@@ -292,7 +358,8 @@ function toast(msg, undo) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.hidden = true, undo ? 6000 : 2500);
 }
-let onClose = null, openedAt = 0;
+let onClose = null, openedAt = 0, waitTouch = false;
+addEventListener('pointerdown', () => waitTouch = false, true);
 function sheet(html, top) {
   closeSheet();
   const o = $('#overlay');
@@ -304,7 +371,7 @@ function sheet(html, top) {
 }
 function closeSheet() { $('#overlay').hidden = true; if (onClose) { const f = onClose; onClose = null; f(); } }
 /* ignora il "tocco fantasma" che arriva subito dopo l'apertura di un pannello */
-$('#overlay').addEventListener('click', e => { if (Date.now() - openedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+$('#overlay').addEventListener('click', e => { if (waitTouch || Date.now() - openedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
 $('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeSheet(); });
 function choose(title, options) {
   const s = sheet(`<h2>${esc(title)}</h2>` + options.map((o, i) => `<button data-i="${i}" class="${o.cls || ''}">${esc(o.label)}</button>`).join('') + '<button data-i="-1">Annulla</button>');
@@ -321,22 +388,71 @@ function askText(title, value, done) {
 }
 
 /* ---------- home ---------- */
-let current = null;
+let current = null, inArchive = false;
 function renderHome() {
   const list = $('#list');
-  list.innerHTML = S.boards.map(b => {
+  const boards = S.boards.filter(b => !!b.archived === inArchive);
+  $('#home-title').textContent = inArchive ? 'Archivio' : 'Idee';
+  $('#btn-home').hidden = !inArchive;
+  $('#btn-archive').hidden = inArchive;
+  $('#home .bar').hidden = inArchive;
+  list.innerHTML = boards.map(b => {
     const ns = S.nodes.filter(n => n.board === b.id);
     const imgs = ns.filter(n => n.type === 'photo').slice(-(b.id === 'inbox' ? 5 : 2));
     return `<div class="card ${b.id === 'inbox' ? 'inbox' : ''}" data-id="${esc(b.id)}"><div class="thumbs">${imgs.length ? imgs.map(n => `<img data-media="${esc(n.media)}" alt="">`).join('') : `<p>${ns.filter(n => n.type === 'note' && n.text).slice(-3).reverse().map(n => esc(n.text.slice(0, 60))).join('<br>')}</p>`}</div><b>${esc(b.name)}</b><small>${ns.length === 1 ? '1 elemento' : ns.length + ' elementi'}</small></div>`;
-  }).join('') + '<div class="card new" data-new>＋ Nuova bacheca</div>';
+  }).join('') + (inArchive ? (boards.length ? '' : '<p class="note-empty">Archivio vuoto.<br>Tieni premuta una bacheca per archiviarla.</p>') : '<div class="card new" data-new>＋ Nuova bacheca</div>');
   fillMedia(list);
 }
+function renameBoard(b) { askText('Nome della bacheca', b.name, v => { b.name = v; save(); if (current === b.id) $('#board-title').textContent = v; else renderHome(); }); }
+function setArchived(b, yes) {
+  if (yes) b.archived = true; else delete b.archived;
+  save();
+  if (current) goHome(); else renderHome();
+  toast(yes ? 'Bacheca archiviata' : 'Bacheca ripristinata', () => setArchived(b, !yes));
+}
+function askDelete(b) {
+  choose(`Eliminare "${b.name}" e tutto il contenuto?`, [{ label: 'Sì, elimina', cls: 'danger', run: () => {
+    const ids = new Set(S.nodes.filter(n => n.board === b.id).map(n => n.id));
+    S.nodes = S.nodes.filter(n => !ids.has(n.id));
+    S.links = S.links.filter(l => !ids.has(l.a) && !ids.has(l.b));
+    S.arrows = S.arrows.filter(a => a.board !== b.id);
+    S.boards = S.boards.filter(x => x.id !== b.id);
+    delete past[b.id]; delete future[b.id];
+    save();
+    if (current) goHome(); else renderHome();
+  } }]);
+}
+function boardOptions(b) {
+  const opts = [{ label: 'Rinomina', run: () => renameBoard(b) }];
+  if (b.id !== 'inbox') opts.push(
+    { label: b.archived ? 'Ripristina' : 'Archivia', run: () => setArchived(b, !b.archived) },
+    { label: 'Elimina', cls: 'danger', run: () => askDelete(b) });
+  return opts;
+}
+let press = null, longPressed = false;
+const stopPress = () => { clearTimeout(press?.timer); press = null; };
+$('#list').addEventListener('pointerdown', e => {
+  stopPress(); longPressed = false;
+  const c = e.target.closest('.card[data-id]');
+  if (!c) return;
+  press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+    const b = S.boards.find(b => b.id === c.dataset.id);
+    longPressed = true; press = null;
+    choose(b.name, boardOptions(b));
+    waitTouch = true;
+  }, 500) };
+});
+$('#list').addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) stopPress(); });
+['pointerup', 'pointercancel', 'scroll'].forEach(t => $('#list').addEventListener(t, stopPress));
+$('#list').addEventListener('contextmenu', e => e.preventDefault());
 $('#list').addEventListener('click', e => {
   const c = e.target.closest('.card');
-  if (!c) return;
+  if (!c || longPressed) { longPressed = false; return; }
   if (c.hasAttribute('data-new')) askText('Nome della bacheca', '', name => { const b = { id: uid(), name, view: null }; S.boards.push(b); save(); openBoard(b.id); });
   else openBoard(c.dataset.id);
 });
+$('#btn-archive').onclick = () => { inArchive = true; renderHome(); };
+$('#btn-home').onclick = () => { inArchive = false; renderHome(); };
 
 /* ---------- bacheca ---------- */
 const stage = $('#stage'), world = $('#world'), layer = $('#nodes'), wires = $('#wires');
@@ -350,11 +466,13 @@ const nodeById = id => S.nodes.find(n => n.id === id);
 const elOf = id => layer.querySelector(`[data-id="${CSS.escape(id)}"]`);
 
 function openBoard(id) {
+  flush();
   current = id; sel = selLink = linking = selArrow = null; drawing = moodOn = false;
   $('#home').hidden = true; $('#board').hidden = false;
   $('#board-title').textContent = board().name;
   renderBoard();
   if (board().view) { view = { ...board().view }; applyView(); } else fit();
+  paintHistory();
 }
 function goHome() { stopAudio(); flush(); current = null; $('#board').hidden = true; $('#home').hidden = false; renderHome(); }
 function stopAudio() { document.querySelectorAll('audio').forEach(a => a.pause()); }
@@ -538,7 +656,7 @@ const local = e => { const r = stage.getBoundingClientRect(); return { x: e.clie
 const toWorld = p => ({ x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k });
 
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('a,audio')) return;
+  if (e.target.closest('a,audio,#history')) return;
   e.preventDefault();
   try { stage.setPointerCapture(e.pointerId); } catch (_) {}
   const p = local(e);
@@ -763,7 +881,7 @@ $('#bar-sel').addEventListener('click', e => {
   if (act === 'del') removeNode(n.id);
   if (act === 'dup') { const c = addNode({ ...n, id: uid(), x: n.x + 30, y: n.y + 30, created: Date.now() }, current, { x: n.x + 30 + n.w / 2, y: n.y + 70 }); sel = c.id; renderBoard(); }
   if (act === 'move') {
-    const others = S.boards.filter(b => b.id !== current);
+    const others = S.boards.filter(b => b.id !== current && !b.archived);
     if (!others.length) return toast('Crea prima un’altra bacheca');
     choose('Sposta in', others.map(b => ({ label: b.name, run: () => {
       const i = S.nodes.filter(x => x.board === b.id).length;
@@ -879,16 +997,8 @@ $('#btn-fit').onclick = fit;
 $('#btn-mood').onclick = () => { moodOn = !moodOn; sel = linking = selArrow = null; drawing = false; stopAudio(); renderMood(); paintSel(); if (!moodOn) drawWires(); };
 $('#btn-menu').onclick = () => {
   const b = board();
-  const opts = [{ label: 'Rinomina', run: () => askText('Nome della bacheca', b.name, v => { b.name = v; save(); $('#board-title').textContent = v; }) }];
-  opts.push({ label: 'Sfondo', run: () => choose('Sfondo', [['dots', 'Scuro a puntini'], ['light', 'Chiaro'], ['stars', 'Stelline']].map(([id, label]) => ({ label, cls: (b.bg || 'dots') === id ? 'pri' : '', run: () => { b.bg = id; save(); applyView(); } }))) });
-  if (b.id !== 'inbox') opts.push({ label: 'Elimina bacheca', cls: 'danger', run: () => choose(`Eliminare "${b.name}" e tutto il contenuto?`, [{ label: 'Sì, elimina', cls: 'danger', run: () => {
-    const ids = new Set(boardNodes().map(n => n.id));
-    S.nodes = S.nodes.filter(n => !ids.has(n.id));
-    S.links = S.links.filter(l => !ids.has(l.a) && !ids.has(l.b));
-    S.boards = S.boards.filter(x => x.id !== b.id);
-    S.arrows = S.arrows.filter(a => a.board !== b.id);
-    save(); goHome();
-  } }]) });
+  const opts = boardOptions(b);
+  opts.splice(1, 0, { label: 'Sfondo', run: () => choose('Sfondo', [['dots', 'Scuro a puntini'], ['light', 'Chiaro'], ['stars', 'Stelline']].map(([id, label]) => ({ label, cls: (b.bg || 'dots') === id ? 'pri' : '', run: () => { b.bg = id; save(); applyView(); } }))) });
   choose(b.name, opts);
 };
 const toDataURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
@@ -938,6 +1048,7 @@ $('#pick-backup').onchange = async e => {
 /* ---------- avvio ---------- */
 (async () => {
   await openDB();
+  shadow = photograph();
   if (PREVIEW) {
     $('#note-preview').hidden = false;
     $('#btn-backup').hidden = true;
